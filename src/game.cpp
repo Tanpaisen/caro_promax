@@ -1,64 +1,51 @@
-#include "Game.h"
+#include "game.h"
 
-#include <cstring>
-#include <cmath>
 #include <cstdlib>
 #include <ctime>
+#include <cstring>
+#include <cmath>
 
-void Game::drawText(
-    const char* text,
-    int x,
-    int y
-)
+Game::Game()
 {
-    SDL_Color color =
-    {
-        0,
-        0,
-        0,
-        255
-    };
+    window = nullptr;
+    renderer = nullptr;
 
-    SDL_Surface* surface =
-        TTF_RenderText_Blended(
-            font,
-            text,
-            strlen(text),
-            color
-        );
+    running = true;
 
-    if(!surface)
-        return;
+    memset(board, 0, sizeof(board));
 
-    SDL_Texture* texture =
-        SDL_CreateTextureFromSurface(
-            renderer,
-            surface
-        );
+    currentPlayer = 1;
+    winner = 0;
 
-    SDL_FRect dst =
-    {
-        (float)x,
-        (float)y,
-        (float)surface->w,
-        (float)surface->h
-    };
+    hoverButton = -1;
 
-    SDL_RenderTexture(
-        renderer,
-        texture,
-        nullptr,
-        &dst
-    );
+    vsComputer = false;
 
-    SDL_DestroyTexture(texture);
-    SDL_DestroySurface(surface);
+    gameState = Menu;
 }
 
 bool Game::init()
 {
+
+    srand((unsigned)time(NULL));
+
     if (!SDL_Init(SDL_INIT_VIDEO))
         return false;
+
+    if (!TTF_Init())
+    {
+        return false;
+    }
+
+    font = TTF_OpenFont("public/font.ttf", 24);
+    if (!font)
+    {
+        SDL_Log(
+            "Font error: %s",
+            SDL_GetError());
+
+        return false;
+    }
 
     window = SDL_CreateWindow(
         "Tic Tac Toe",
@@ -75,16 +62,6 @@ bool Game::init()
     if (!renderer)
         return false;
 
-    if (!TTF_Init())
-        return false;
-
-    font = TTF_OpenFont(
-        "assets/font.ttf",
-        32);
-
-    if (!font)
-        return false;
-
     return true;
 }
 
@@ -94,9 +71,87 @@ void Game::handleEvents()
 
     while (SDL_PollEvent(&event))
     {
+        if (gameState == Menu)
+        {
+            if (event.type == SDL_EVENT_MOUSE_MOTION)
+            {
+                int x = event.motion.x;
+                int y = event.motion.y;
+
+                hoverButton = -1;
+
+                if (x >= 150 && x <= 450 &&
+                    y >= 150 && y <= 230)
+                {
+                    hoverButton = 0;
+                }
+
+                if (x >= 150 && x <= 450 &&
+                    y >= 270 && y <= 350)
+                {
+                    hoverButton = 1;
+                }
+
+                if (x >= 150 && x <= 450 &&
+                    y >= 390 && y <= 470)
+                {
+                    hoverButton = 2;
+                }
+            }
+
+            continue;
+        }
+
         if (event.type == SDL_EVENT_QUIT)
         {
             running = false;
+        }
+
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        {
+            if (winner != 0 || draw)
+                continue;
+
+            int x = event.button.x;
+            int y = event.button.y;
+
+            int row = y / 200;
+            int col = x / 200;
+
+            if (board[row][col] == 0)
+            {
+                if (vsComputer)
+                {
+                    board[row][col] = 1;
+
+                    winner = checkWinner();
+
+                    if (winner == 0)
+                    {
+                        draw = checkDraw();
+                    }
+                    if (winner == 0 && !draw)
+                    {
+                        computerMove();
+                    }
+                }
+                else
+                {
+                    board[row][col] = currentPlayer;
+
+                    winner = checkWinner();
+
+                    if (winner == 0)
+                    {
+                        draw = checkDraw();
+
+                        currentPlayer =
+                            (currentPlayer == 1)
+                                ? 2
+                                : 1;
+                    }
+                }
+            }
         }
 
         if (event.type == SDL_EVENT_KEY_DOWN)
@@ -104,102 +159,34 @@ void Game::handleEvents()
             if (event.key.key == SDLK_R)
             {
                 resetGame();
-                state = Menu;
             }
-        }
 
-        if (event.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
-            continue;
-
-        int x = event.button.x;
-        int y = event.button.y;
-
-        if (state == Menu)
-        {
-            if (x >= 150 && x <= 450 &&
-                y >= 180 && y <= 260)
+            if (event.key.key == SDLK_ESCAPE)
             {
-                vsComputer = false;
+                gameState = Menu;
 
-                resetGame();
-
-                state = Playing;
+                SDL_SetWindowTitle(
+                    window,
+                    "Tic Tac Toe");
             }
-
-            if (x >= 150 && x <= 450 &&
-                y >= 320 && y <= 400)
-            {
-                vsComputer = true;
-
-                resetGame();
-
-                state = Playing;
-            }
-
-            if (x >= 150 && x <= 450 &&
-                y >= 460 && y <= 540)
-            {
-                state = Exit;
-                running = false;
-            }
-
-            continue;
-        }
-
-        if (state != Playing)
-            continue;
-
-        if (winner != 0)
-            continue;
-
-        int row = y / 200;
-        int col = x / 200;
-
-        if (row < 0 || row > 2 ||
-            col < 0 || col > 2)
-            continue;
-
-        if (board[row][col] != 0)
-            continue;
-
-        board[row][col] = currentPlayer;
-
-        winner = checkWinner();
-
-        if (winner != 0)
-        {
-            state = GameOver;
-            continue;
-        }
-
-        if (isDraw())
-        {
-            state = GameOver;
-            continue;
-        }
-
-        if (vsComputer)
-        {
-            currentPlayer = 2;
-
-            computerMove();
-
-            winner = checkWinner();
-
-            if (winner != 0 ||
-                isDraw())
-            {
-                state = GameOver;
-            }
-        }
-        else
-        {
-            currentPlayer =
-                (currentPlayer == 1)
-                    ? 2
-                    : 1;
         }
     }
+}
+
+void Game::computerMove()
+{
+    int row;
+    int col;
+
+    do
+    {
+        row = rand() % 3;
+        col = rand() % 3;
+    } while (board[row][col] != 0);
+
+    board[row][col] = 2;
+
+    winner = checkWinner();
 }
 
 void Game::update()
@@ -258,7 +245,62 @@ void Game::drawO(int row, int col)
     }
 }
 
+void drawText(
+    SDL_Renderer *renderer,
+    TTF_Font *font,
+    const char *text,
+    int x,
+    int y)
+{
+    SDL_Color color =
+        {
+            0,
+            0,
+            0,
+            255};
+
+    SDL_Surface *surface =
+        TTF_RenderText_Blended(
+            font,
+            text,
+            0,
+            color);
+
+    SDL_Texture *texture =
+        SDL_CreateTextureFromSurface(
+            renderer,
+            surface);
+
+    SDL_FRect dst =
+        {
+            (float)x,
+            (float)y,
+            (float)surface->w,
+            (float)surface->h};
+
+    SDL_RenderTexture(
+        renderer,
+        texture,
+        NULL,
+        &dst);
+
+    SDL_DestroyTexture(texture);
+
+    SDL_DestroySurface(surface);
+}
+
 void Game::render()
+{
+    if (gameState == Menu)
+    {
+        renderMenu();
+        return;
+    }
+
+    renderBoard();
+}
+
+void Game::renderMenu()
 {
     SDL_SetRenderDrawColor(
         renderer,
@@ -269,26 +311,27 @@ void Game::render()
 
     SDL_RenderClear(renderer);
 
-    switch (state)
-    {
-    case Menu:
-        renderMenu();
-        break;
+    SDL_FRect pvp =
+        {
+            150,
+            150,
+            300,
+            80};
 
-    case Playing:
-    case GameOver:
-        renderBoard();
-        break;
+    SDL_FRect pvc =
+        {
+            150,
+            270,
+            300,
+            80};
 
-    default:
-        break;
-    }
+    SDL_FRect exitBtn =
+        {
+            150,
+            390,
+            300,
+            80};
 
-    SDL_RenderPresent(renderer);
-}
-
-void Game::renderMenu()
-{
     SDL_SetRenderDrawColor(
         renderer,
         0,
@@ -296,91 +339,77 @@ void Game::renderMenu()
         0,
         255);
 
-    SDL_FRect pvp =
-        {
-            150,
-            180,
-            300,
-            80};
-
-    SDL_FRect pve =
-        {
-            150,
-            320,
-            300,
-            80};
-
-    SDL_FRect exitButton =
-        {
-            150,
-            460,
-            300,
-            80};
+    drawText(
+        renderer,
+        font,
+        "TIC TAC TOE",
+        180,
+        50);
 
     drawText(
+        renderer,
+        font,
         "Player vs Player",
         170,
-        205);
+        170);
 
     drawText(
+        renderer,
+        font,
         "Player vs Computer",
-        145,
-        345);
+        160,
+        290);
 
     drawText(
+        renderer,
+        font,
         "Exit",
         260,
-        485);
+        410);
 
-    SDL_RenderRect(
-        renderer,
-        &exitButton);
+    if (hoverButton == 0)
+    {
+        SDL_SetRenderDrawColor(
+            renderer,
+            100, 100, 255, 255);
+    }
+    else
+    {
+        SDL_SetRenderDrawColor(
+            renderer,
+            0, 0, 0, 255);
+    }
 
-    SDL_RenderRect(
-        renderer,
-        &pvp);
+    SDL_RenderRect(renderer, &pvp);
+    SDL_RenderRect(renderer, &pvc);
+    SDL_RenderRect(renderer, &exitBtn);
 
-    SDL_RenderRect(
-        renderer,
-        &pve);
+    SDL_RenderPresent(renderer);
 }
 
 void Game::renderBoard()
 {
     SDL_SetRenderDrawColor(
         renderer,
+        255,
+        255,
+        255,
+        255);
+
+    SDL_RenderClear(renderer);
+
+    SDL_SetRenderDrawColor(
+        renderer,
         0,
         0,
         0,
         255);
 
-    SDL_RenderLine(
-        renderer,
-        200,
-        0,
-        200,
-        600);
+    SDL_RenderLine(renderer, 200, 0, 200, 600);
+    SDL_RenderLine(renderer, 400, 0, 400, 600);
 
-    SDL_RenderLine(
-        renderer,
-        400,
-        0,
-        400,
-        600);
-
-    SDL_RenderLine(
-        renderer,
-        0,
-        200,
-        600,
-        200);
-
-    SDL_RenderLine(
-        renderer,
-        0,
-        400,
-        600,
-        400);
+    SDL_RenderLine(renderer, 0, 200, 600, 200);
+    SDL_RenderLine(renderer, 0, 400, 600, 400);
 
     for (int row = 0; row < 3; row++)
     {
@@ -393,37 +422,8 @@ void Game::renderBoard()
                 drawO(row, col);
         }
     }
-}
 
-void Game::computerMove()
-{
-    int empty[9][2];
-    int count = 0;
-
-    for (int row = 0; row < 3; row++)
-    {
-        for (int col = 0; col < 3; col++)
-        {
-            if (board[row][col] == 0)
-            {
-                empty[count][0] = row;
-                empty[count][1] = col;
-                count++;
-            }
-        }
-    }
-
-    if (count == 0)
-        return;
-
-    int choice = rand() % count;
-
-    int row = empty[choice][0];
-    int col = empty[choice][1];
-
-    board[row][col] = 2;
-
-    currentPlayer = 1;
+    SDL_RenderPresent(renderer);
 }
 
 int Game::checkWinner()
@@ -454,18 +454,20 @@ int Game::checkWinner()
     return 0;
 }
 
-bool Game::isDraw()
+bool Game::checkDraw()
 {
     for (int row = 0; row < 3; row++)
     {
         for (int col = 0; col < 3; col++)
         {
             if (board[row][col] == 0)
+            {
                 return false;
+            }
         }
     }
 
-    return winner == 0;
+    return true;
 }
 
 void Game::resetGame()
@@ -474,21 +476,23 @@ void Game::resetGame()
 
     currentPlayer = 1;
 
+    draw = false;
     winner = 0;
+
+    SDL_SetWindowTitle(
+        window,
+        "Tic Tac Toe");
 }
 
 void Game::clean()
 {
-    if(font)
-    {
-        TTF_CloseFont(font);
-    }
-
-    TTF_Quit();
-
     SDL_DestroyRenderer(renderer);
 
     SDL_DestroyWindow(window);
+
+    TTF_CloseFont(font);
+
+    TTF_Quit();
 
     SDL_Quit();
 }
@@ -498,6 +502,51 @@ void Game::run()
     while (running)
     {
         handleEvents();
+
+        if (gameState == Playing && winner == 0 && !draw)
+        {
+            if (vsComputer)
+            {
+                SDL_SetWindowTitle(
+                    window,
+                    "Player vs Computer - Your Turn");
+            }
+            else
+            {
+                if (currentPlayer == 1)
+                {
+                    SDL_SetWindowTitle(
+                        window,
+                        "Player vs Player - X's Turn");
+                }
+                else
+                {
+                    SDL_SetWindowTitle(
+                        window,
+                        "Player vs Player - O's Turn");
+                }
+            }
+        }
+        if (draw)
+        {
+            SDL_SetWindowTitle(
+                window,
+                "Draw! Press R");
+        }
+
+        if (winner == 1)
+        {
+            SDL_SetWindowTitle(
+                window,
+                "X Wins! Press R");
+        }
+
+        if (winner == 2)
+        {
+            SDL_SetWindowTitle(
+                window,
+                "O Wins! Press R");
+        }
 
         update();
 

@@ -6,39 +6,18 @@
 class Game
 {
 public:
+    Game();
+
     enum GameState
     {
         Menu,
         Playing,
-        GameOver,
         Exit
     };
-
-private:
-    SDL_Window *window;
-    SDL_Renderer *renderer;
-
-    bool running;
-
-    int board[3][3];
-
-    int currentPlayer;
-    int winner;
-
-    GameState state;
-
-    bool vsComputer;
-
-    TTF_Font* font;
-
-public:
-    Game();
 
     bool init();
 
     void run();
-
-    bool isDraw();
 
     void handleEvents();
 
@@ -46,21 +25,42 @@ public:
 
     void render();
 
-    void renderMenu();
-
-    void renderBoard();
-
     void resetGame();
 
     int checkWinner();
+
+    bool checkDraw();
 
     void drawX(int row, int col);
 
     void drawO(int row, int col);
 
-    void drawText(const char* text, int x, int y);
+    void clean();
+
+    bool vsComputer;
+
+    int hoverButton;
 
     void computerMove();
 
-    void clean();
+    void renderMenu();
+
+    void renderBoard();
+    
+private:
+    SDL_Window* window;
+    SDL_Renderer* renderer;
+    TTF_Font* font;
+
+    bool running;
+
+    int board[3][3];
+
+    int currentPlayer;
+    int winner;
+    bool draw;
+
+    GameState gameState;
+
+
 };
