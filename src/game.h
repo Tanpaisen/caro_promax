@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 
 class Game
 {
@@ -28,6 +29,8 @@ private:
 
     bool vsComputer;
 
+    TTF_Font* font;
+
 public:
     Game();
 
@@ -54,6 +57,8 @@ public:
     void drawX(int row, int col);
 
     void drawO(int row, int col);
+
+    void drawText(const char* text, int x, int y);
 
     void computerMove();
 
