@@ -2,6 +2,8 @@
 
 #include <cstring>
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 
 Game::Game()
 {
@@ -14,6 +16,12 @@ Game::Game()
 
     currentPlayer = 1;
     winner = 0;
+
+    state = Menu;
+
+    vsComputer = false;
+
+    srand((unsigned int)time(nullptr));
 }
 
 bool Game::init()
@@ -44,47 +52,105 @@ void Game::handleEvents()
 {
     SDL_Event event;
 
-    while (SDL_PollEvent(&event))
+    while(SDL_PollEvent(&event))
     {
-        if (event.type == SDL_EVENT_QUIT)
+        if(event.type == SDL_EVENT_QUIT)
         {
             running = false;
         }
 
-        if (event.type ==
-            SDL_EVENT_MOUSE_BUTTON_DOWN)
+        if(event.type == SDL_EVENT_KEY_DOWN)
         {
-            if (winner != 0)
-                continue;
-
-            int x = event.button.x;
-            int y = event.button.y;
-
-            int row = y / 200;
-            int col = x / 200;
-
-            if (board[row][col] == 0)
+            if(event.key.key == SDLK_R)
             {
-                board[row][col] =
-                    currentPlayer;
-
-                currentPlayer =
-                    (currentPlayer == 1)
-                        ? 2
-                        : 1;
-
-                winner = checkWinner();
+                resetGame();
+                state = Menu;
             }
         }
 
-        if (event.type ==
-            SDL_EVENT_KEY_DOWN)
+        if(event.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
+            continue;
+
+        int x = event.button.x;
+        int y = event.button.y;
+
+        if(state == Menu)
         {
-            if (event.key.key ==
-                SDLK_R)
+            if(x >= 150 && x <= 450 &&
+               y >= 180 && y <= 260)
             {
+                vsComputer = false;
+
                 resetGame();
+
+                state = Playing;
             }
+
+            if(x >= 150 && x <= 450 &&
+               y >= 320 && y <= 400)
+            {
+                vsComputer = true;
+
+                resetGame();
+
+                state = Playing;
+            }
+
+            continue;
+        }
+
+        if(state != Playing)
+            continue;
+
+        if(winner != 0)
+            continue;
+
+        int row = y / 200;
+        int col = x / 200;
+
+        if(row < 0 || row > 2 ||
+           col < 0 || col > 2)
+            continue;
+
+        if(board[row][col] != 0)
+            continue;
+
+        board[row][col] = currentPlayer;
+
+        winner = checkWinner();
+
+        if(winner != 0)
+        {
+            state = GameOver;
+            continue;
+        }
+
+        if(isDraw())
+        {
+            state = GameOver;
+            continue;
+        }
+
+        if(vsComputer)
+        {
+            currentPlayer = 2;
+
+            computerMove();
+
+            winner = checkWinner();
+
+            if(winner != 0 ||
+               isDraw())
+            {
+                state = GameOver;
+            }
+        }
+        else
+        {
+            currentPlayer =
+                (currentPlayer == 1)
+                ? 2
+                : 1;
         }
     }
 }
@@ -160,6 +226,63 @@ void Game::render()
 
     SDL_RenderClear(renderer);
 
+    switch(state)
+    {
+        case Menu:
+            renderMenu();
+            break;
+
+        case Playing:
+        case GameOver:
+            renderBoard();
+            break;
+
+        default:
+            break;
+    }
+
+    SDL_RenderPresent(renderer);
+}
+
+void Game::renderMenu()
+{
+    SDL_SetRenderDrawColor(
+        renderer,
+        0,
+        0,
+        0,
+        255
+    );
+
+    SDL_FRect pvp =
+    {
+        150,
+        180,
+        300,
+        80
+    };
+
+    SDL_FRect pve =
+    {
+        150,
+        320,
+        300,
+        80
+    };
+
+    SDL_RenderRect(
+        renderer,
+        &pvp
+    );
+
+    SDL_RenderRect(
+        renderer,
+        &pve
+    );
+}
+
+void Game::renderBoard()
+{
     SDL_SetRenderDrawColor(
         renderer,
         0,
@@ -200,19 +323,48 @@ void Game::render()
         400
     );
 
-    for(int row=0; row<3; row++)
+    for(int row = 0; row < 3; row++)
     {
-        for(int col=0; col<3; col++)
+        for(int col = 0; col < 3; col++)
         {
             if(board[row][col] == 1)
-                drawX(row,col);
+                drawX(row, col);
 
             if(board[row][col] == 2)
-                drawO(row,col);
+                drawO(row, col);
+        }
+    }
+}
+
+void Game::computerMove()
+{
+    int empty[9][2];
+    int count = 0;
+
+    for(int row = 0; row < 3; row++)
+    {
+        for(int col = 0; col < 3; col++)
+        {
+            if(board[row][col] == 0)
+            {
+                empty[count][0] = row;
+                empty[count][1] = col;
+                count++;
+            }
         }
     }
 
-    SDL_RenderPresent(renderer);
+    if(count == 0)
+        return;
+
+    int choice = rand() % count;
+
+    int row = empty[choice][0];
+    int col = empty[choice][1];
+
+    board[row][col] = 2;
+
+    currentPlayer = 1;
 }
 
 int Game::checkWinner()
@@ -243,18 +395,27 @@ int Game::checkWinner()
     return 0;
 }
 
+bool Game::isDraw()
+{
+    for(int row = 0; row < 3; row++)
+    {
+        for(int col = 0; col < 3; col++)
+        {
+            if(board[row][col] == 0)
+                return false;
+        }
+    }
+
+    return winner == 0;
+}
+
 void Game::resetGame()
 {
-    memset(board,0,sizeof(board));
+    memset(board, 0, sizeof(board));
 
     currentPlayer = 1;
 
     winner = 0;
-
-    SDL_SetWindowTitle(
-        window,
-        "Tic Tac Toe"
-    );
 }
 
 void Game::clean()
@@ -271,22 +432,6 @@ void Game::run()
     while(running)
     {
         handleEvents();
-
-        if(winner == 1)
-        {
-            SDL_SetWindowTitle(
-                window,
-                "X Wins! Press R"
-            );
-        }
-
-        if(winner == 2)
-        {
-            SDL_SetWindowTitle(
-                window,
-                "O Wins! Press R"
-            );
-        }
 
         update();
 

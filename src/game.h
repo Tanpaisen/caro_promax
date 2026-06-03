@@ -4,9 +4,18 @@
 
 class Game
 {
+public:
+    enum GameState
+    {
+        Menu,
+        Playing,
+        GameOver,
+        Exit
+    };
+
 private:
-    SDL_Window* window;
-    SDL_Renderer* renderer;
+    SDL_Window *window;
+    SDL_Renderer *renderer;
 
     bool running;
 
@@ -15,6 +24,10 @@ private:
     int currentPlayer;
     int winner;
 
+    GameState state;
+
+    bool vsComputer;
+
 public:
     Game();
 
@@ -22,11 +35,17 @@ public:
 
     void run();
 
+    bool isDraw();
+
     void handleEvents();
 
     void update();
 
     void render();
+
+    void renderMenu();
+
+    void renderBoard();
 
     void resetGame();
 
@@ -35,6 +54,8 @@ public:
     void drawX(int row, int col);
 
     void drawO(int row, int col);
+
+    void computerMove();
 
     void clean();
 };
